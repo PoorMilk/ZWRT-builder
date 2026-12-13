@@ -178,7 +178,7 @@ jobs:
           NO_CACHE="${{ inputs.no_cache }}"
           [ -n "$NO_CACHE" ] || NO_CACHE="false"
           BUILD_DATE="$(date -u +%Y%m%d-%H%M)"
-          TAG="${TARGET}-${BUILD_DATE}-${{ steps.meta.outputs.zwrt_short_sha }}"
+          TAG="${TARGET}-${BUILD_DATE}"
           {
             echo "target=${TARGET}"
             echo "wifi_driver=${WIFI_DRIVER}"
@@ -795,72 +795,65 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Consolidate checksums & publish Release
+      - name: Publish Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.release_tag }}
           TARGET: ${{ needs.plan.outputs.target }}
-          WIFI_DRIVER: ${{ needs.plan.outputs.wifi_driver }}
-          DEPLOY_PAGES: ${{ needs.plan.outputs.deploy_pages }}
+          KERNEL: ${{ needs.plan.outputs.kernel_version }}
+          ZWRT_SHA: ${{ needs.plan.outputs.zwrt_sha }}
         run: |
-          shopt -s nullglob
-          SUM_FILES=(release-assets/*.sha256sums)
-          if [ ${#SUM_FILES[@]} -gt 0 ]; then
-            cat "${SUM_FILES[@]}" | sort -k2 > release-assets/sha256sums.txt
-            rm -f "${SUM_FILES[@]}"
-          fi
+          # 只上架固件压缩包：sha256sums / buildinfo / manifest 一律不发
+          rm -f release-assets/*.sha256sums release-assets/sha256sums.txt
+          rm -rf release-assets/buildinfo
+          ls -lh release-assets/
+
+          # 标题用固定可读名，时间只放在 tag 里
+          case "$TARGET" in
+            zte_f7005mv3)         TITLE="F7005MV3 固件" ;;
+            zte_f7005mv3-perf)    TITLE="F7005MV3+ 固件" ;;
+            zte_f7005tv3)         TITLE="F7005TV3 固件" ;;
+            zte_f7015tv3)         TITLE="F7015TV3 固件" ;;
+            zte_f7015uv3b)        TITLE="F7015UV3b 固件" ;;
+            star_sg350h)          TITLE="SG350H 固件" ;;
+            cmdc_hx5-9salite)     TITLE="HX5-9saLite 固件" ;;
+            skyworth_sk-d840n)    TITLE="SK-D840N 固件" ;;
+            skyworth_sk-d849n-cu) TITLE="SK-D849N CU 固件" ;;
+            zte_zxslc-sr1010)     TITLE="SR1010 固件" ;;
+            zte_zxslc-sr1010-max) TITLE="SR1010 Max 固件" ;;
+            zte_g7615)            TITLE="G7615 固件" ;;
+            zte_g7615v2)          TITLE="G7615V2 固件" ;;
+            zte_g7615av5)         TITLE="G7615AV5 固件" ;;
+            zte_f7615uv3b)        TITLE="F7615UV3b 固件" ;;
+            zte_g7715v5)          TITLE="G7715V5 固件" ;;
+            *)                    TITLE="ZWRT ${TARGET} 固件" ;;
+          esac
 
           NOTES_FILE="/tmp/release-notes.md"
           {
-            echo "## ZWRT Firmware Build: \`${TARGET}\`"
+            echo "${TITLE} · 内核 ${KERNEL} · 上游 fxfall/ZWRT@${ZWRT_SHA:0:8}"
             echo ""
-            echo "> [!WARNING]"
-            echo "> **实机测试声明**：维护者本人**仅持有并实机测试过 \`ZTE ZXHN F7005MV3\` (\`zte_f7005mv3\`)** 一款设备。"
-            echo "> 其余 14 款 ZWRT 机型（含 SR1010 路由、其他无 Wi-Fi 光猫、5 款 MT7916 Wi-Fi 6 光猫的开源 \`mt76\` 固件及 G7715V5 Wi-Fi 7 光猫的内置 \`ath12k\` 固件）均基于上游配置自动云编译产出，**维护者无对应真机、未经实机验证**。刷机前请务必备份原厂关键分区并确认 TTL 救砖方案。"
-            echo ""
-            echo "- **Target**: \`${TARGET}\` (Wi-Fi driver mode: \`${WIFI_DRIVER}\`, parallel build jobs: \`${{ needs.plan.outputs.job_count }}\`)"
-            echo "- **Upstream ZWRT**: [fxfall/ZWRT@${{ needs.plan.outputs.zwrt_short_sha }}](https://github.com/fxfall/ZWRT/commit/${{ needs.plan.outputs.zwrt_sha }})"
-            echo "- **Linux Kernel**: \`${{ needs.plan.outputs.kernel_version }}\`"
-            echo "- **Toolchain Key**: \`${{ needs.plan.outputs.toolchain_key }}\`"
-            echo "- **Workflow Run**: [${{ github.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})"
-            echo ""
-            echo "### 固件整合包说明（单设备 / 单无线类型仅提供一个 .zip）"
-            echo "- 每个设备（或无线驱动变体）已二次打包为单个 \`.zip\` 文件，解压后包含："
-            echo "  - \`*-squashfs-sysupgrade.bin\`（正式持久化/日常升级包；\`zte_g7615\` / \`zte_g7715v5\` 除外）"
-            echo "  - \`*-initramfs.itb\`（首次 TTL/TFTP 内存引导/救砖包）"
-            echo "  - \`sha256sums.txt\`、\`README.txt\` 与 \`buildinfo/\`"
-            echo "- \`zwrt-<profile>-mt76-<sha>.zip\`：采用开源主线 \`mac80211\` / \`mt76\` 驱动（\`kmod-mt7915e\` + \`kmod-mt7916-firmware\` + \`wpad-openssl\` + \`zte-wlan-caldata\`）。"
-            echo "- \`zwrt-zte_g7715v5-<sha>.zip\`：采用高通 QCN9224 Wi-Fi 7 开源 \`ath12k\` 驱动（上游板型内置 \`kmod-ath12k\` + \`ath12k-firmware-qcn9274\` + \`wpad-openssl\`）。"
-            echo "- \`zte_g7615\` 与 \`zte_g7715v5\` 因上游暂缓 \`sysupgrade.bin\` 生成，其整合包内仅含 \`initramfs.itb\` 内存引导镜像。"
-            if [ "$DEPLOY_PAGES" = "true" ]; then
-              echo ""
-              echo "### 在线 APK 软件源（编译时已预置）"
-              echo "在线源地址：${PAGES_URL}/"
-              echo "固件已预置 \`/etc/apk/repositories.d/zwrt-builder.list\` 与签名公钥 \`/etc/apk/keys/public-key.pem\`，刷入后直接执行："
-              echo '```sh'
-              echo "apk update"
-              echo "apk add <package-name>"
-              echo '```'
-              echo "如需手动重置或覆盖软件源列表，可执行："
-              echo '```sh'
-              echo "wget -qO /etc/apk/repositories.d/zwrt-builder.list ${PAGES_URL}/zwrt-builder.list && apk update"
-              echo '```'
-            fi
-            echo ""
-            if [ -s release-assets/sha256sums.txt ]; then
-              echo "### SHA256 Checksums"
-              echo '```'
-              cat release-assets/sha256sums.txt
-              echo '```'
-            fi
+            echo "- 刷机：TTL/TFTP 先引导 \`*initramfs.itb\`，进系统后 \`sysupgrade -n\` 刷 \`*sysupgrade.bin\`"
+            echo "- 默认 LAN 192.168.1.1 无密码；PON 与 LAN 口角色按机型板级定义"
+            echo "- 仅维护者自有设备经实机验证，其余为上游配置自动编译，刷前自行备份关键分区"
           } > "$NOTES_FILE"
 
-          ls -lh release-assets/
-          gh release create "$TAG" release-assets/* \
+          gh release create "$TAG" release-assets/*.zip \
             -R "$GH_REPO" \
             --target "${{ github.ref_name }}" \
-            --title "ZWRT ${TARGET} (${{ needs.plan.outputs.zwrt_short_sha }})" \
+            --title "$TITLE" \
             --notes-file "$NOTES_FILE"
+
+          # 最多保留 6 个固件 release，最旧的连 tag 一起清掉
+          # （toolchain-cache 是 --prerelease，必须排除，删了下次要重编 1 小时）
+          gh release list -R "$GH_REPO" --limit 100 --json tagName,createdAt,isPrerelease \
+            --jq 'map(select((.isPrerelease|not) and (.tagName!="toolchain-cache")))
+                  | sort_by(.createdAt) | reverse | .[6:] | .[].tagName' \
+          | while read -r old; do
+              [ -n "$old" ] || continue
+              echo "pruning ${old}"
+              gh release delete "$old" -R "$GH_REPO" --yes --cleanup-tag || true
+            done
 
   deploy-pages:
     name: Build & Deploy GitHub Pages (Firmware Portal + APK Repo)

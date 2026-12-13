@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Repackage OpenWrt build outputs into one self-contained .zip per device (+ Wi-Fi driver variant).
 
-Each archive contains:
+Each archive contains only:
   - *-squashfs-sysupgrade.bin (if generated; e.g. omitted for zte_g7615 / zte_g7715v5)
   - *-initramfs.itb           (if generated)
-  - sha256sums.txt            (SHA256 checksums for the firmware images inside the zip)
-  - README.txt                (device metadata, maintainer disclaimer, flashing hints)
-  - buildinfo/*               (config.buildinfo, feeds.buildinfo, version.buildinfo, profiles.json)
+  - README.txt                (device metadata, flashing hints)
+
+No checksum lists, no buildinfo/, no manifests — keep the release minimal.
 
 Binary images (.bin/.itb) are stored with ZIP_STORED (already compressed) for instant packing,
 while text metadata uses ZIP_DEFLATED.
@@ -134,17 +134,10 @@ def main() -> int:
     reg = json.loads(Path(args.devices).read_text(encoding="utf-8"))
     by_slug = {d["slug"]: d for d in reg["devices"]}
 
-    short_sha = args.zwrt_sha[:8]
     profiles = [p.strip() for p in args.profiles.split(",") if p.strip()]
     if not profiles:
         print("ERROR: Empty profiles list", file=sys.stderr)
         return 1
-
-    buildinfo_files = [
-        target_dir / name
-        for name in ("config.buildinfo", "feeds.buildinfo", "version.buildinfo", "profiles.json")
-        if (target_dir / name).is_file()
-    ]
 
     zip_checksums: list[str] = []
 
@@ -166,11 +159,11 @@ def main() -> int:
             return 1
 
         suffix = f"-{args.wifi}" if args.wifi == "mt76" else ""
-        zip_name = f"zwrt-{slug}{suffix}-{short_sha}.zip"
+        # 文件名不带时间戳/短 SHA，保证永久链接稳定
+        zip_name = f"zwrt-{slug}{suffix}.zip"
         zip_path = out_dir / zip_name
 
         inner_entries: list[tuple[Path, str]] = []
-        inner_sums: list[str] = []
         for src in matched:
             inner_name = src.name
             if openwrt_slug != slug:
@@ -178,7 +171,6 @@ def main() -> int:
             if args.wifi == "mt76":
                 inner_name = inner_name.replace(f"{slug}-", f"{slug}-{args.wifi}-", 1)
             inner_entries.append((src, inner_name))
-            inner_sums.append(f"{sha256_file(src)}  {inner_name}")
         readme_txt = build_readme(
             dev=dev_meta,
             slug=slug,
@@ -192,10 +184,7 @@ def main() -> int:
             for src, inner_name in inner_entries:
                 # Firmware blobs are already compressed; ZIP_STORED avoids wasted CPU & size inflation
                 zf.write(src, arcname=inner_name, compress_type=zipfile.ZIP_STORED)
-            zf.writestr("sha256sums.txt", "\n".join(inner_sums) + "\n", compress_type=zipfile.ZIP_DEFLATED)
             zf.writestr("README.txt", readme_txt, compress_type=zipfile.ZIP_DEFLATED)
-            for bi in buildinfo_files:
-                zf.write(bi, arcname=f"buildinfo/{bi.name}", compress_type=zipfile.ZIP_DEFLATED)
 
         zhash = sha256_file(zip_path)
         zip_checksums.append(f"{zhash}  {zip_name}")
