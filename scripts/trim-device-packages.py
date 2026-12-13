@@ -23,10 +23,24 @@ REL = "target/linux/zte/image/pon-onus.mk"
 CONFIG_IN = "target/linux/zte/image/Config.in"
 
 DEFAULT_DROP = (
+    # LuCI apps / theme this bridge ONT never uses
     "luci-theme-design",
     "luci-app-firewall",
     "luci-app-zte-sqm",
     "luci-i18n-zte-sqm-zh-cn",
+    # routing / firewall / DHCP stack -- pure layer-2 bridge, no IP on any
+    # bridge, fw4 and dnsmasq are already disabled on the running device.
+    # Reverse-dependency scan of lib/apk/db/installed: none of these has a
+    # reverse dep, and every fw4 call in the zte-iptv scripts is guarded by
+    # `[ -x /sbin/fw4 ]`, so dropping them cannot break the IPTV bridge.
+    "firewall4",
+    "nftables-json",
+    "dnsmasq-full",
+    "odhcp6c",
+    "odhcpd-ipv6only",
+    "ppp",
+    "ppp-mod-pppoe",
+    "luci-proto-ppp",
 )
 
 BLOCK = re.compile(r"ZTE_ONU_COMMON_PACKAGES\s*:=\s*((?:[^\n]*\\\r?\n)+[^\n]*)")
