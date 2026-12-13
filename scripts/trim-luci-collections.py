@@ -2,10 +2,10 @@
 """Drop unwanted packages from LuCI collection metapackages.
 
 `luci-light` (pulled in by the `luci` metapackage) hard-depends on
-`luci-app-firewall`. DEVICE_PACKAGES trimming cannot remove a package that a
-collection still requires, and `# CONFIG_PACKAGE_x is not set` would only make
-the build fail with "package required but not selected". The dependency itself
-has to go.
+`luci-app-firewall` and `luci-proto-ppp`. A collection's `+` dependency is
+turned into `select PACKAGE_<dep>` by scripts/metadata.pl, and `select` beats
+`# CONFIG_PACKAGE_x is not set` -- so DEVICE_PACKAGES trimming and .config
+cannot remove them, and the dependency itself has to go.
 
 LuCI i18n packages are separate: when CONFIG_LUCI_LANG_zh-cn=y, luci.mk defaults
 every enabled app's zh-cn translation package to =y. Those are turned off via
@@ -23,7 +23,10 @@ REL_PATHS = (
     "feeds/luci/collections/luci/Makefile",
 )
 
-DEFAULT_DROP = ("luci-app-firewall",)
+DEFAULT_DROP = (
+    "luci-app-firewall",
+    "luci-proto-ppp",
+)
 
 
 def main(argv):
