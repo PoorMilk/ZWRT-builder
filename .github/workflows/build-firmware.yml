@@ -416,6 +416,9 @@ jobs:
           fi
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
+      - name: Trim LuCI collection metapackages
+        run: python3 scripts/trim-luci-collections.py "$ZWRT_DIR"
+
       - name: Save feeds/ cache
         if: needs.plan.outputs.no_cache != 'true' && steps.feeds-ready.outputs.ready == 'true' && steps.feeds-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
